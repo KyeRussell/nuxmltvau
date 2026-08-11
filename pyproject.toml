@@ -1,0 +1,25 @@
+[project]
+name = "nuxmltvau"
+version = "0.1.0"
+description = "XMLTV guide generator for Australian Freeview free-to-air TV"
+readme = "README.md"
+authors = [
+    { name = "Kye Russell", email = "me@kye.id.au" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "httpx>=0.28",
+    "typer>=0.27.1",
+]
+
+[project.scripts]
+nuxmltvau = "nuxmltvau:main"
+
+[build-system]
+requires = ["uv_build>=0.11.32,<0.12.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.16.2",
+]
