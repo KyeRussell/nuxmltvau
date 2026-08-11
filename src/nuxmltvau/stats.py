@@ -25,10 +25,16 @@ def _most_aired(programmes: dict[str, list[Programme]], tz: tzinfo) -> dict[str,
     an unclassified (NC) Lifestyle programme — Freeview's fingerprint for
     infomercials (news and sport are also unclassified, but under their own
     genres). Skipped titles that outranked the winner are reported.
+
+    Concurrent airings of a title count once, so simulcasts (HD variants,
+    regional repeats of the same feed) don't inflate the tally.
     """
     rows = [p for plist in programmes.values() for p in plist]
-    counts = Counter(p.title for p in rows)
-    overnight = Counter(p.title for p in rows if p.start.astimezone(tz).hour < 6)
+    airings = {(p.title, p.start) for p in rows}
+    counts = Counter(title for title, _ in airings)
+    overnight = Counter(
+        title for title, start in airings if start.astimezone(tz).hour < 6
+    )
     nc_lifestyle = {
         p.title for p in rows if p.classification == "NC" and "Lifestyle" in p.genres
     }
