@@ -37,14 +37,46 @@ def _format_time(value: datetime, tz: tzinfo) -> str:
     return value.astimezone(tz).strftime("%Y%m%d%H%M%S %z")
 
 
-def _episode_num_xmltv_ns(programme: Programme) -> str | None:
+# Extra category names recognised by guide software (notably Channels DVR,
+# which drives its Kids/News/Sports filters and movie handling off these).
+_CATEGORY_ALIASES = {
+    "news & current affairs": "News",
+    "sport": "Sports",
+    "children's": "Children",
+}
+
+
+def _categories(programme: Programme) -> list[str]:
+    names = list(programme.genres)
+    for genre in programme.genres:
+        alias = _CATEGORY_ALIASES.get(genre.lower())
+        if alias and alias not in names:
+            names.append(alias)
+    if programme.content_type == "movie" and "Movie" not in names:
+        names.append("Movie")
+    return names
+
+
+def _episode_numbers(programme: Programme) -> list[tuple[str, str]]:
+    """(system, value) pairs for <episode-num> elements.
+
+    Channels DVR needs a unique identifier per episode to index and record
+    airings, so alongside the standard numbering systems we emit the
+    Freeview CRID (or episode UUID) under a "freeview" system.
+    """
+    numbers: list[tuple[str, str]] = []
     episode = programme.episode_number
-    if not episode or not episode.isdigit():
-        return None
-    episode_index = int(episode) - 1
     season = programme.season_number or ""
-    season_part = str(int(season) - 1) if season.isdigit() else ""
-    return f"{season_part}.{episode_index}."
+    if episode and episode.isdigit():
+        season_part = str(int(season) - 1) if season.isdigit() else ""
+        numbers.append(("xmltv_ns", f"{season_part}.{int(episode) - 1}."))
+        if season.isdigit():
+            onscreen = f"S{int(season):02d}E{int(episode):02d}"
+            numbers.append(("onscreen", onscreen))
+            numbers.append(("SxxExx", onscreen))
+    if programme.episode_uid:
+        numbers.append(("freeview", programme.episode_uid))
+    return numbers
 
 
 def _programme_element(
@@ -65,12 +97,16 @@ def _programme_element(
         r"(19|20)\d\d", programme.season_number
     ):
         ET.SubElement(element, "date").text = programme.season_number
-    for genre in programme.genres:
-        ET.SubElement(element, "category", lang="en").text = genre
+    for category in _categories(programme):
+        ET.SubElement(element, "category", lang="en").text = category
     if programme.image_url:
         ET.SubElement(element, "icon", src=programme.image_url)
-    if xmltv_ns := _episode_num_xmltv_ns(programme):
-        ET.SubElement(element, "episode-num", system="xmltv_ns").text = xmltv_ns
+    for system, value in _episode_numbers(programme):
+        ET.SubElement(element, "episode-num", system=system).text = value
+    if programme.series_id:
+        ET.SubElement(
+            element, "series-id", system="freeview"
+        ).text = programme.series_id
     if programme.captioned:
         ET.SubElement(element, "subtitles", type="teletext")
     if programme.classification:
@@ -102,6 +138,7 @@ def build_document(
         ET.SubElement(element, "display-name", lang="en").text = channel.channel_name
         if channel.lcn is not None:
             ET.SubElement(element, "display-name").text = str(channel.lcn)
+            ET.SubElement(element, "lcn").text = str(channel.lcn)
         if channel.logo_url:
             ET.SubElement(element, "icon", src=channel.logo_url)
     for channel in channels:

@@ -38,6 +38,9 @@ class Programme:
     classification: str | None = None
     image_url: str | None = None
     captioned: bool = False
+    content_type: str | None = None
+    series_id: str | None = None
+    episode_uid: str | None = None
 
 
 def _category_values(categories: list[str], prefix: str) -> list[str]:
@@ -86,6 +89,8 @@ def _parse_programme(row: dict[str, Any]) -> Programme:
 
     seasons = _category_values(categories, "season_number/")
     classifications = _category_values(categories, "classification/")
+    content_types = _category_values(categories, "content_type/")
+    crids = _category_values(categories, "crid_value/")
 
     return Programme(
         start=datetime.fromisoformat(row["start"]),
@@ -99,6 +104,9 @@ def _parse_programme(row: dict[str, Any]) -> Programme:
         classification=classifications[0] if classifications else None,
         image_url=_first_image_url(episode) or _first_image_url(show),
         captioned="captioned" in (row.get("tags") or []),
+        content_type=content_types[0] if content_types else None,
+        series_id=show.get("show_id") or episode.get("episode_id"),
+        episode_uid=crids[0] if crids else episode.get("id"),
     )
 
 
