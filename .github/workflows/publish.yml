@@ -150,13 +150,16 @@ jobs:
           <tr>
             <th>City</th><th>Download</th><th>Channels</th><th>Programmes</th>
             <th>Hours</th><th>Data until</th><th>Synopsis</th><th>Ep&nbsp;nums</th>
-            <th>Artwork</th><th>Rated</th><th>Movies</th><th>Most aired</th><th>Updated</th>
+            <th>Artwork</th><th>Rated</th><th>Movies</th><th>Most aired*</th><th>Updated</th>
           </tr>
           {"".join(rows)}
           </table>
           <p>Coverage columns show the share of programmes carrying that metadata.
              "Data until" is in the city's local time. Per-city statistics are also
              published as machine-readable JSON at <code>{{city}}.stats.json</code>.</p>
+          <p>* Excludes home shopping, infomercials and loop filler, which would
+             win every week otherwise. Any excluded titles that out-aired the
+             winner are listed in each city's stats JSON.</p>
           <p>Missing your location? Freeview has a region code for every licence
              area, not just the capitals — <a href="{REPO_URL}">submit a pull
              request</a> adding your region to the workflow matrix and it'll be

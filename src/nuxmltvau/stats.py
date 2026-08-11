@@ -8,6 +8,53 @@ from typing import Any
 
 from .freeview import Channel, Programme
 
+# Share of a channel's airings above which its top title counts as loop
+# filler (dedicated shopping/racing channels and the like).
+_FILLER_CHANNEL_SHARE = 0.3
+# Share of a title's airings starting between midnight and 6am above which
+# it counts as overnight filler (shopping blocks, slow-TV loops).
+_FILLER_OVERNIGHT_SHARE = 0.5
+
+
+def _most_aired(programmes: dict[str, list[Programme]], tz: tzinfo) -> dict[str, Any]:
+    """The most-aired title, skipping filler.
+
+    Home shopping, infomercials and loop programming air so often that the
+    top slot would permanently be theirs. A title is filler if it fills an
+    outsized share of one channel's schedule, airs mostly overnight, or is
+    an unclassified (NC) Lifestyle programme — Freeview's fingerprint for
+    infomercials (news and sport are also unclassified, but under their own
+    genres). Skipped titles that outranked the winner are reported.
+    """
+    rows = [p for plist in programmes.values() for p in plist]
+    counts = Counter(p.title for p in rows)
+    overnight = Counter(p.title for p in rows if p.start.astimezone(tz).hour < 6)
+    nc_lifestyle = {
+        p.title for p in rows if p.classification == "NC" and "Lifestyle" in p.genres
+    }
+    channel_dominant: set[str] = set()
+    for plist in programmes.values():
+        if not plist:
+            continue
+        title, count = Counter(p.title for p in plist).most_common(1)[0]
+        if count / len(plist) > _FILLER_CHANNEL_SHARE:
+            channel_dominant.add(title)
+
+    def is_filler(title: str) -> bool:
+        return (
+            title in channel_dominant
+            or title in nc_lifestyle
+            or overnight[title] / counts[title] > _FILLER_OVERNIGHT_SHARE
+        )
+
+    excluded: list[dict[str, Any]] = []
+    for title, count in counts.most_common():
+        if is_filler(title):
+            excluded.append({"title": title, "airings": count})
+        else:
+            return {"title": title, "airings": count, "excluded": excluded}
+    return {"title": None, "airings": 0, "excluded": excluded}
+
 
 def compute_stats(
     region: str,
@@ -21,8 +68,6 @@ def compute_stats(
     def pct(count: int) -> float:
         return round(100 * count / total, 1) if total else 0.0
 
-    titles = Counter(p.title for p in rows)
-    most_title, most_count = titles.most_common(1)[0] if titles else (None, 0)
     horizon = max((p.end for p in rows), default=None)
     return {
         "region": region,
@@ -42,5 +87,5 @@ def compute_stats(
             sum((p.end - p.start).total_seconds() for p in rows) / 3600
         ),
         "movies": sum(1 for p in rows if p.is_movie),
-        "most_aired": {"title": most_title, "airings": most_count},
+        "most_aired": _most_aired(programmes, tz),
     }
