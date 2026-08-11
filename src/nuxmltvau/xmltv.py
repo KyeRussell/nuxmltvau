@@ -47,14 +47,31 @@ _CATEGORY_ALIASES = {
 
 
 def _categories(programme: Programme) -> list[str]:
-    names = list(programme.genres)
+    names: list[str] = []
+    for genre in (*programme.genres, *programme.subgenres):
+        if genre not in names:
+            names.append(genre)
     for genre in programme.genres:
         alias = _CATEGORY_ALIASES.get(genre.lower())
         if alias and alias not in names:
             names.append(alias)
-    if programme.content_type == "movie" and "Movie" not in names:
+    if programme.is_movie and "Movie" not in names:
         names.append("Movie")
     return names
+
+
+def _date(programme: Programme) -> str | None:
+    """Programme date per the spec: year of release for films, otherwise the
+    original air date, at whatever precision the API provided."""
+    if programme.is_movie and programme.year:
+        return programme.year
+    if programme.air_date:
+        return programme.air_date.replace("-", "")
+    if programme.season_number and re.fullmatch(
+        r"(19|20)\d\d", programme.season_number
+    ):
+        return programme.season_number
+    return None
 
 
 def _episode_numbers(programme: Programme) -> list[tuple[str, str]]:
@@ -80,7 +97,7 @@ def _episode_numbers(programme: Programme) -> list[tuple[str, str]]:
 
 
 def _programme_element(
-    programme: Programme, channel_ref: str, tz: tzinfo
+    programme: Programme, channel_ref: str, tz: tzinfo, hd: bool
 ) -> ET.Element:
     element = ET.Element(
         "programme",
@@ -93,25 +110,37 @@ def _programme_element(
         ET.SubElement(element, "sub-title", lang="en").text = programme.episode_title
     if programme.synopsis:
         ET.SubElement(element, "desc", lang="en").text = programme.synopsis
-    if programme.season_number and re.fullmatch(
-        r"(19|20)\d\d", programme.season_number
-    ):
-        ET.SubElement(element, "date").text = programme.season_number
+    if date := _date(programme):
+        ET.SubElement(element, "date").text = date
     for category in _categories(programme):
         ET.SubElement(element, "category", lang="en").text = category
+    minutes = int((programme.end - programme.start).total_seconds() // 60)
+    if minutes > 0:
+        ET.SubElement(element, "length", units="minutes").text = str(minutes)
     if programme.image_url:
         ET.SubElement(element, "icon", src=programme.image_url)
+    if programme.catchup_url:
+        ET.SubElement(element, "url").text = programme.catchup_url
     for system, value in _episode_numbers(programme):
         ET.SubElement(element, "episode-num", system=system).text = value
+    if programme.air_date:
+        ET.SubElement(
+            element, "episode-num", system="original-air-date"
+        ).text = programme.air_date
     if programme.series_id:
         ET.SubElement(
             element, "series-id", system="freeview"
         ).text = programme.series_id
+    if hd:
+        video = ET.SubElement(element, "video")
+        ET.SubElement(video, "quality").text = "HDTV"
     if programme.captioned:
         ET.SubElement(element, "subtitles", type="teletext")
     if programme.classification:
         rating = ET.SubElement(element, "rating", system="ACMA")
         ET.SubElement(rating, "value").text = programme.classification
+    if programme.show_image_url and programme.show_image_url != programme.image_url:
+        ET.SubElement(element, "image", type="poster").text = programme.show_image_url
     return element
 
 
@@ -143,8 +172,9 @@ def build_document(
             ET.SubElement(element, "icon", src=channel.logo_url)
     for channel in channels:
         ref = ids[channel.dvb_triplet]
+        hd = "HD" in channel.channel_name.upper()
         for programme in programmes.get(channel.dvb_triplet, []):
-            tv.append(_programme_element(programme, ref, tz))
+            tv.append(_programme_element(programme, ref, tz, hd))
     return tv
 
 

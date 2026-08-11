@@ -24,9 +24,16 @@ Options:
 ## Output
 
 One `<channel>` per broadcast channel (name, LCN, logo) and `<programme>`
-entries with title, episode sub-title, synopsis, genres, season/episode
-numbers, ACMA classification, artwork, and captioning flags. Output validates
-against the official XMLTV DTD and works with Jellyfin, Plex, TVHeadend, etc.
+entries with title, episode sub-title, synopsis, genres and subgenres,
+season/episode numbers, original air date, release year and length, ACMA
+classification, artwork (episode still plus show poster), HD flag,
+captioning flags, and iview/broadcaster catch-up URLs where available.
+
+Two non-standard elements are included for guide software compatibility:
+`<lcn>` and `<series-id>`/`<episode-num system="freeview">` (unique
+identifiers Channels DVR uses to group and record airings). Everything else
+validates against the official XMLTV DTD, and the output works with
+Channels DVR, Jellyfin, Plex, TVHeadend, etc.
 
 ## How it works
 

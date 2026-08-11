@@ -35,12 +35,25 @@ class Programme:
     episode_number: str | None
     season_number: str | None
     genres: tuple[str, ...] = ()
+    subgenres: tuple[str, ...] = ()
     classification: str | None = None
     image_url: str | None = None
+    show_image_url: str | None = None
     captioned: bool = False
     content_type: str | None = None
+    progtype: str | None = None
     series_id: str | None = None
     episode_uid: str | None = None
+    air_date: str | None = None
+    year: str | None = None
+    catchup_url: str | None = None
+
+    @property
+    def is_movie(self) -> bool:
+        return self.content_type == "movie" or self.progtype in (
+            "feature-film",
+            "tv-movie",
+        )
 
 
 def _category_values(categories: list[str], prefix: str) -> list[str]:
@@ -91,6 +104,17 @@ def _parse_programme(row: dict[str, Any]) -> Programme:
     classifications = _category_values(categories, "classification/")
     content_types = _category_values(categories, "content_type/")
     crids = _category_values(categories, "crid_value/")
+    progtypes = [
+        t.removeprefix("onapi-progtype:")
+        for t in episode.get("tags") or []
+        if t.startswith("onapi-progtype:")
+    ]
+    attributes = episode.get("attributes") or {}
+    catchup_url = None
+    for entry in attributes.get("urls") or []:
+        if isinstance(entry, dict) and entry.get("type") == "web" and entry.get("url"):
+            catchup_url = entry["url"]
+            break
 
     return Programme(
         start=datetime.fromisoformat(row["start"]),
@@ -101,12 +125,18 @@ def _parse_programme(row: dict[str, Any]) -> Programme:
         episode_number=episode.get("episode_number"),
         season_number=seasons[0] if seasons else None,
         genres=tuple(_category_values(categories, "genres/")),
+        subgenres=tuple(_category_values(categories, "subgenres/")),
         classification=classifications[0] if classifications else None,
         image_url=_first_image_url(episode) or _first_image_url(show),
+        show_image_url=_first_image_url(show),
         captioned="captioned" in (row.get("tags") or []),
         content_type=content_types[0] if content_types else None,
+        progtype=progtypes[0] if progtypes else None,
         series_id=show.get("show_id") or episode.get("episode_id"),
         episode_uid=crids[0] if crids else episode.get("id"),
+        air_date=attributes.get("air_date"),
+        year=str(attributes["year"]) if attributes.get("year") else None,
+        catchup_url=catchup_url,
     )
 
 
