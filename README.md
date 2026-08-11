@@ -20,6 +20,8 @@ Options:
 - `--days` — days of guide data, 1–14 (default 7; the API holds roughly a week)
 - `--timezone` — IANA timezone for programme times (default `Australia/Perth`)
 - `--output` / `-o` — output path, `-` for stdout (default `guide.xml`)
+- `--stats-output` — also write guide summary statistics (counts, data
+  horizon, metadata coverage) to this JSON file
 
 ## Output
 

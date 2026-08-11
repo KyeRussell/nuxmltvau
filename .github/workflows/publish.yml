@@ -65,6 +65,7 @@ jobs:
           mkdir -p out
           uv run nuxmltvau --region "${{ matrix.region }}" --timezone "${{ matrix.timezone }}" \
             -o "out/${{ matrix.city }}.xml" \
+            --stats-output "out/${{ matrix.city }}.stats.json" \
             --logo-dir out/logos \
             --logo-base-url "${{ steps.pages.outputs.base_url }}/logos"
           gzip -9 --keep --force "out/${{ matrix.city }}.xml"
@@ -90,32 +91,83 @@ jobs:
 
       - name: Generate index page
         run: |
-          {
-            cat <<EOF
+          python3 - <<'EOF'
+          import glob
+          import html
+          import json
+          import os
+          from datetime import UTC, datetime
+
+          REPO_URL = "https://github.com/${{ github.repository }}"
+
+          def size(path):
+              return f"{os.path.getsize(path) / 1e6:.1f} MB" if os.path.exists(path) else "?"
+
+          rows = []
+          for path in sorted(glob.glob("site/*.stats.json")):
+              city = os.path.basename(path).removesuffix(".stats.json")
+              with open(path) as f:
+                  stats = json.load(f)
+              cov = stats["coverage_pct"]
+              until = datetime.fromisoformat(stats["data_until"])
+              updated = datetime.fromisoformat(stats["generated_at"])
+              most = stats["most_aired"]
+              rows.append(f"""\
+          <tr>
+            <td><a href="{city}.xml">{city.capitalize()}</a></td>
+            <td><a href="{city}.xml">xml</a> ({size(f'site/{city}.xml')}) ·
+                <a href="{city}.xml.gz">gz</a> ({size(f'site/{city}.xml.gz')})</td>
+            <td>{stats["channels"]}</td>
+            <td>{stats["programmes"]:,}</td>
+            <td>{stats["total_hours"]:,}</td>
+            <td>{until:%a %d %b %H:%M}</td>
+            <td>{cov["synopsis"]}%</td>
+            <td>{cov["episode_numbers"]}%</td>
+            <td>{cov["artwork"]}%</td>
+            <td>{cov["classification"]}%</td>
+            <td>{stats["movies"]}</td>
+            <td>{html.escape(most["title"] or "—")} ×{most["airings"]}</td>
+            <td>{updated:%H:%M} UTC</td>
+          </tr>""")
+
+          page = f"""\
           <!doctype html>
           <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
           <title>nuxmltvau — Australian Freeview XMLTV</title>
+          <style>
+            body {{ font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 75rem; padding: 0 1rem; }}
+            table {{ border-collapse: collapse; font-size: 0.85rem; }}
+            th, td {{ border: 1px solid #ccc; padding: 0.3rem 0.55rem; text-align: left; }}
+            th {{ background: #f2f2f2; }}
+            tr:nth-child(even) {{ background: #fafafa; }}
+          </style>
           <h1>nuxmltvau</h1>
           <p>XMLTV guide data for Australian Freeview, regenerated hourly from the
              <a href="https://freeview.com.au/tv-guide">Freeview TV guide</a>.
              Programme times are in each city's local timezone.</p>
-          <ul>
-          EOF
-            for f in site/*.xml; do
-              city=$(basename "$f" .xml)
-              name=$(echo "${city:0:1}" | tr a-z A-Z)${city:1}
-              echo "  <li><a href=\"$city.xml\">$city.xml</a> (<a href=\"$city.xml.gz\">gzipped</a>) — $name</li>"
-            done
-            cat <<EOF
-          </ul>
+          <table>
+          <tr>
+            <th>City</th><th>Download</th><th>Channels</th><th>Programmes</th>
+            <th>Hours</th><th>Data until</th><th>Synopsis</th><th>Ep&nbsp;nums</th>
+            <th>Artwork</th><th>Rated</th><th>Movies</th><th>Most aired</th><th>Updated</th>
+          </tr>
+          {"".join(rows)}
+          </table>
+          <p>Coverage columns show the share of programmes carrying that metadata.
+             "Data until" is in the city's local time. Per-city statistics are also
+             published as machine-readable JSON at <code>{{city}}.stats.json</code>.</p>
           <p>Missing your location? Freeview has a region code for every licence
-             area, not just the capitals — <a href="https://github.com/${{ github.repository }}">submit a
-             pull request</a> adding your region to the workflow matrix and it'll
-             be published here.</p>
-          <p>Last updated: $(date -u '+%Y-%m-%d %H:%M UTC') ·
-             <a href="https://github.com/${{ github.repository }}">source</a></p>
+             area, not just the capitals — <a href="{REPO_URL}">submit a pull
+             request</a> adding your region to the workflow matrix and it'll be
+             published here.</p>
+          <p>Last updated: {datetime.now(UTC):%Y-%m-%d %H:%M} UTC ·
+             <a href="{REPO_URL}">source</a></p>
+          """
+
+          with open("site/index.html", "w") as f:
+              f.write(page)
           EOF
-          } > site/index.html
 
       - uses: actions/upload-pages-artifact@v5
         with:

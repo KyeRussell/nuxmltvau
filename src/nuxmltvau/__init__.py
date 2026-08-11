@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 from dataclasses import replace
 from datetime import datetime, time, timedelta
@@ -14,6 +15,7 @@ import httpx
 import typer
 
 from .freeview import DEFAULT_REGION, Channel, FreeviewClient, Programme
+from .stats import compute_stats
 from .xmltv import assign_channel_ids, build_document, serialize
 
 app = typer.Typer(add_completion=False)
@@ -100,6 +102,10 @@ def generate(
             "icons in the XML point here instead of the Freeview image host."
         ),
     ] = None,
+    stats_output: Annotated[
+        Path | None,
+        typer.Option(help="Write guide summary statistics to this JSON file."),
+    ] = None,
 ) -> None:
     """Generate an XMLTV guide from the Freeview Australia EPG."""
     try:
@@ -128,6 +134,11 @@ def generate(
     else:
         output.write_bytes(document)
         typer.echo(f"Wrote {output}", err=True)
+
+    if stats_output is not None:
+        stats = compute_stats(region, channels, programmes, tz)
+        stats_output.write_text(json.dumps(stats, indent=2) + "\n")
+        typer.echo(f"Wrote {stats_output}", err=True)
 
 
 def main() -> None:
