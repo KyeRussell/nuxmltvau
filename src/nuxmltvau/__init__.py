@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+from dataclasses import replace
 from datetime import datetime, time, timedelta
 from pathlib import Path
 from typing import Annotated
@@ -13,14 +14,42 @@ import httpx
 import typer
 
 from .freeview import DEFAULT_REGION, Channel, FreeviewClient, Programme
-from .xmltv import build_document, serialize
+from .xmltv import assign_channel_ids, build_document, serialize
 
 app = typer.Typer(add_completion=False)
 
 
+async def _download_logos(
+    http: httpx.AsyncClient, channels: list[Channel], logo_dir: Path
+) -> dict[str, str]:
+    """Download channel logos to logo_dir, mapping dvb_triplet -> filename."""
+    logo_dir.mkdir(parents=True, exist_ok=True)
+    ids = assign_channel_ids(channels)
+    filenames: dict[str, str] = {}
+
+    async def grab(channel: Channel) -> None:
+        assert channel.logo_url is not None
+        try:
+            response = await http.get(channel.logo_url)
+            response.raise_for_status()
+        except httpx.HTTPError as error:
+            typer.echo(
+                f"Logo download failed for {channel.channel_name}: {error}", err=True
+            )
+            return
+        slug = ids[channel.dvb_triplet].removesuffix(".freeview.com.au")
+        suffix = Path(httpx.URL(channel.logo_url).path).suffix or ".png"
+        filename = f"{slug}{suffix}"
+        (logo_dir / filename).write_bytes(response.content)
+        filenames[channel.dvb_triplet] = filename
+
+    await asyncio.gather(*(grab(channel) for channel in channels if channel.logo_url))
+    return filenames
+
+
 async def _fetch(
-    region: str, start: datetime, end: datetime
-) -> tuple[list[Channel], dict[str, list[Programme]]]:
+    region: str, start: datetime, end: datetime, logo_dir: Path | None
+) -> tuple[list[Channel], dict[str, list[Programme]], dict[str, str]]:
     async with httpx.AsyncClient(timeout=30) as http:
         client = FreeviewClient(http)
         channels = await client.get_channels(region)
@@ -32,10 +61,14 @@ async def _fetch(
         results = await asyncio.gather(
             *(client.get_programmes(triplet, start, end) for triplet in triplets)
         )
+        logo_files: dict[str, str] = {}
+        if logo_dir is not None:
+            logo_files = await _download_logos(http, channels, logo_dir)
+            typer.echo(f"Downloaded {len(logo_files)} channel logos", err=True)
     programmes = dict(zip(triplets, results))
     total = sum(len(rows) for rows in programmes.values())
     typer.echo(f"Fetched {total} programmes", err=True)
-    return channels, programmes
+    return channels, programmes, logo_files
 
 
 @app.command()
@@ -56,17 +89,38 @@ def generate(
         Path,
         typer.Option("--output", "-o", help="Output file, or - for stdout."),
     ] = Path("guide.xml"),
+    logo_dir: Annotated[
+        Path | None,
+        typer.Option(help="Download channel logos into this directory."),
+    ] = None,
+    logo_base_url: Annotated[
+        str | None,
+        typer.Option(
+            help="Base URL where the logo directory will be hosted; channel "
+            "icons in the XML point here instead of the Freeview image host."
+        ),
+    ] = None,
 ) -> None:
     """Generate an XMLTV guide from the Freeview Australia EPG."""
     try:
         tz = ZoneInfo(timezone)
     except KeyError:
         raise typer.BadParameter(f"unknown timezone {timezone!r}")
+    if (logo_dir is None) != (logo_base_url is None):
+        raise typer.BadParameter("--logo-dir and --logo-base-url must be used together")
 
     start = datetime.combine(datetime.now(tz).date(), time.min, tzinfo=tz)
     end = start + timedelta(days=days)
 
-    channels, programmes = asyncio.run(_fetch(region, start, end))
+    channels, programmes, logo_files = asyncio.run(_fetch(region, start, end, logo_dir))
+    if logo_base_url is not None:
+        base = logo_base_url.rstrip("/")
+        channels = [
+            replace(channel, logo_url=f"{base}/{logo_files[channel.dvb_triplet]}")
+            if channel.dvb_triplet in logo_files
+            else channel
+            for channel in channels
+        ]
     document = serialize(build_document(channels, programmes, tz))
 
     if str(output) == "-":

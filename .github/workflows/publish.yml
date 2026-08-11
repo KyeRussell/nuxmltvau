@@ -32,10 +32,16 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen --no-dev
 
+      - id: pages
+        uses: actions/configure-pages@v6
+
       - name: Generate guides
         run: |
           mkdir -p site
-          uv run nuxmltvau --region region_wa_perth --timezone Australia/Perth -o site/perth.xml
+          uv run nuxmltvau --region region_wa_perth --timezone Australia/Perth \
+            -o site/perth.xml \
+            --logo-dir site/logos \
+            --logo-base-url "${{ steps.pages.outputs.base_url }}/logos"
           gzip -9 --keep --force site/perth.xml
 
       - name: Generate index page
@@ -53,8 +59,6 @@ jobs:
           <p>Last updated: $(date -u '+%Y-%m-%d %H:%M UTC') ·
              <a href="https://github.com/${{ github.repository }}">source</a></p>
           EOF
-
-      - uses: actions/configure-pages@v6
 
       - uses: actions/upload-pages-artifact@v5
         with:

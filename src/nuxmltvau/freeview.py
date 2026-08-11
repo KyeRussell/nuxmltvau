@@ -44,9 +44,16 @@ def _category_values(categories: list[str], prefix: str) -> list[str]:
     return [c.removeprefix(prefix) for c in categories if c.startswith(prefix)]
 
 
+def _https(url: str | None) -> str | None:
+    """Upgrade http:// image URLs; the API returns them despite HTTPS support."""
+    if url and url.startswith("http://"):
+        return "https://" + url.removeprefix("http://")
+    return url
+
+
 def _first_image_url(entity: dict[str, Any]) -> str | None:
     images = entity.get("related", {}).get("images") or []
-    return images[0].get("url") if images else None
+    return _https(images[0].get("url")) if images else None
 
 
 def _parse_channel(row: dict[str, Any]) -> Channel:
@@ -60,7 +67,7 @@ def _parse_channel(row: dict[str, Any]) -> Channel:
         channel_name=row.get("channel_name") or row["channel_code"],
         lcn=row.get("lcn"),
         dvb_triplet=row["dvb_triplet"],
-        logo_url=logo_url,
+        logo_url=_https(logo_url),
     )
 
 
