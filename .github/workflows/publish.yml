@@ -1,0 +1,64 @@
+name: Publish XMLTV guide
+
+on:
+  schedule:
+    # Hourly, off the top of the hour — GitHub heavily delays :00 schedules.
+    - cron: "17 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install dependencies
+        run: uv sync --frozen --no-dev
+
+      - name: Generate guides
+        run: |
+          mkdir -p site
+          uv run nuxmltvau --region region_wa_perth --timezone Australia/Perth -o site/perth.xml
+          gzip -9 --keep --force site/perth.xml
+
+      - name: Generate index page
+        run: |
+          cat > site/index.html <<EOF
+          <!doctype html>
+          <meta charset="utf-8">
+          <title>nuxmltvau — Australian Freeview XMLTV</title>
+          <h1>nuxmltvau</h1>
+          <p>XMLTV guide data for Australian Freeview, regenerated hourly from the
+             <a href="https://freeview.com.au/tv-guide">Freeview TV guide</a>.</p>
+          <ul>
+            <li><a href="perth.xml">perth.xml</a> (<a href="perth.xml.gz">gzipped</a>) — Perth, Australia/Perth times</li>
+          </ul>
+          <p>Last updated: $(date -u '+%Y-%m-%d %H:%M UTC') ·
+             <a href="https://github.com/${{ github.repository }}">source</a></p>
+          EOF
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
