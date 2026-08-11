@@ -1,0 +1,111 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nuxmltvau — Australian Freeview XMLTV</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 75rem; padding: 0 1rem; }
+  table { border-collapse: collapse; font-size: 0.85rem; }
+  th, td { border: 1px solid #ccc; padding: 0.3rem 0.55rem; text-align: left; }
+  th { background: #f2f2f2; }
+  tr:nth-child(even) { background: #fafafa; }
+  .scroll { overflow-x: auto; }
+  .matrix td { text-align: center; white-space: nowrap; }
+  .matrix .yes { background: #d6efd9; }
+  .matrix .no { background: #f7f7f7; }
+  .muted { color: #666; font-size: 0.9rem; }
+  details { margin: 0.75rem 0; }
+  details summary { cursor: pointer; }
+  ol { margin: 0.5rem 0; }
+</style>
+
+<h1>nuxmltvau</h1>
+<p>XMLTV guide data for Australian Freeview, regenerated hourly from the
+   <a href="https://freeview.com.au/tv-guide">Freeview TV guide</a>.
+   Programme times are in each city's local timezone.</p>
+
+<table>
+<tr>
+  <th>City</th><th>Download</th><th>Channels</th><th>Programmes</th>
+  <th>Hours</th><th>Data until</th><th>Synopsis</th><th>Ep&nbsp;nums</th>
+  <th>Artwork</th><th>Rated</th><th>Movies</th><th>Most aired*</th><th>Updated</th>
+</tr>
+{% for city in cities %}
+{% set s = city.stats %}
+<tr>
+  <td><a href="#{{ city.slug }}">{{ city.name }}</a></td>
+  <td><a href="{{ city.slug }}.xml">xml</a> ({{ city.xml_size }}) ·
+      <a href="{{ city.slug }}.xml.gz">gz</a> ({{ city.gz_size }})</td>
+  <td>{{ s.channels }}</td>
+  <td>{{ "{:,}".format(s.programmes) }}</td>
+  <td>{{ "{:,}".format(s.total_hours) }}</td>
+  <td>{{ city.data_until }}</td>
+  <td>{{ s.coverage_pct.synopsis }}%</td>
+  <td>{{ s.coverage_pct.episode_numbers }}%</td>
+  <td>{{ s.coverage_pct.artwork }}%</td>
+  <td>{{ s.coverage_pct.classification }}%</td>
+  <td>{{ s.movies }}</td>
+  <td>{% if s.most_aired.top %}{{ s.most_aired.top[0].title }} ×{{ s.most_aired.top[0].airings }}{% else %}—{% endif %}</td>
+  <td>{{ city.updated }}</td>
+</tr>
+{% endfor %}
+</table>
+
+<h2>Channel availability by location</h2>
+<p>Cell values are the channel's logical channel number(s) in that market.</p>
+<div class="scroll">
+<table class="matrix">
+<tr>
+  <th>Channel</th>
+  {% for city in cities %}<th>{{ city.name }}</th>{% endfor %}
+</tr>
+{% for row in matrix %}
+<tr>
+  <th>{{ row.name }}</th>
+  {% for cell in row.cells %}<td class="{{ 'yes' if cell else 'no' }}">{{ cell }}</td>{% endfor %}
+</tr>
+{% endfor %}
+</table>
+</div>
+
+{% for city in cities %}
+{% set s = city.stats %}
+<h2 id="{{ city.slug }}">{{ city.name }}</h2>
+<p><a href="{{ city.slug }}.xml">{{ city.slug }}.xml</a> ({{ city.xml_size }}) ·
+   <a href="{{ city.slug }}.xml.gz">gzipped</a> ({{ city.gz_size }}) ·
+   <a href="{{ city.slug }}.stats.json">stats JSON</a></p>
+<p>{{ s.channels }} channels carrying {{ "{:,}".format(s.programmes) }} programmes
+   ({{ "{:,}".format(s.total_hours) }} hours) through {{ city.data_until }} local time,
+   including {{ s.movies }} movie airings. Times in {{ s.timezone }}.
+   Last generated {{ city.updated }}.</p>
+<h3>Most aired*</h3>
+<ol>
+{% for entry in s.most_aired.top %}
+  <li>{{ entry.title }} — {{ entry.airings }} airings</li>
+{% endfor %}
+</ol>
+{% if s.most_aired.excluded %}
+<p class="muted">Excluded as filler:
+   {% for entry in s.most_aired.excluded %}{{ entry.title }} ×{{ entry.airings }}{% if not loop.last %}, {% endif %}{% endfor %}</p>
+{% endif %}
+<details>
+  <summary>Channel lineup ({{ s.channels }})</summary>
+  <table>
+  <tr><th>LCN</th><th>Channel</th></tr>
+  {% for channel in s.channel_list %}
+  <tr><td>{{ channel.lcn if channel.lcn is not none }}</td><td>{{ channel.name }}</td></tr>
+  {% endfor %}
+  </table>
+</details>
+{% endfor %}
+
+<p>* Counts unique airings: concurrent broadcasts on simulcast channels (HD
+   variants and the like) count once. Home shopping, infomercials and loop
+   filler are excluded — they would win every week otherwise.</p>
+<p>Coverage columns show the share of programmes carrying that metadata.
+   Per-city statistics are also published as machine-readable JSON at
+   <code>{city}.stats.json</code>.</p>
+<p>Missing your location? Freeview has a region code for every licence
+   area, not just the capitals — <a href="{{ repo_url }}">submit a pull
+   request</a> adding your region to the workflow matrix and it'll be
+   published here.</p>
+<p>Last updated: {{ updated }} · <a href="{{ repo_url }}">source</a></p>

@@ -141,5 +141,26 @@ def generate(
         typer.echo(f"Wrote {stats_output}", err=True)
 
 
+@app.command("build-index")
+def build_index(
+    site_dir: Annotated[
+        Path,
+        typer.Argument(
+            help="Directory holding the generated {city}.xml/.stats.json files."
+        ),
+    ],
+    repo_url: Annotated[
+        str,
+        typer.Option(help="Repository URL linked from the page."),
+    ] = "https://github.com/KyeRussell/nuxmltvau",
+) -> None:
+    """Render index.html from the per-city stats JSON files in a site directory."""
+    from .page import render_index
+
+    output = site_dir / "index.html"
+    output.write_text(render_index(site_dir, repo_url))
+    typer.echo(f"Wrote {output}", err=True)
+
+
 def main() -> None:
     app()

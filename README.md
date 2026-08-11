@@ -9,9 +9,10 @@ Defaults to Perth (`region_wa_perth`), but any Freeview region code works.
 ## Usage
 
 ```sh
-uv run nuxmltvau                     # 7 days of Perth guide -> guide.xml
-uv run nuxmltvau --days 2 -o -       # 2 days to stdout
-uv run nuxmltvau --region region_nsw_sydney --timezone Australia/Sydney
+uv run nuxmltvau generate                     # 7 days of Perth guide -> guide.xml
+uv run nuxmltvau generate --days 2 -o -       # 2 days to stdout
+uv run nuxmltvau generate --region region_nsw_sydney --timezone Australia/Sydney
+uv run nuxmltvau build-index site/            # render index.html from stats files
 ```
 
 Options:
@@ -22,6 +23,10 @@ Options:
 - `--output` / `-o` — output path, `-` for stdout (default `guide.xml`)
 - `--stats-output` — also write guide summary statistics (counts, data
   horizon, metadata coverage) to this JSON file
+
+`build-index` renders the published index page (per-city stats sections and
+a channel availability matrix) from the `{city}.stats.json` files in a
+directory, using the Jinja template in `src/nuxmltvau/templates/`.
 
 ## Output
 
